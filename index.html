@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Resin Timer</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+    
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    animation: {
+                        'pop-in': 'popIn 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards',
+                    },
+                    keyframes: {
+                        popIn: {
+                            '0%': { opacity: '0', transform: 'translateY(10px) scale(0.98)' },
+                            '100%': { opacity: '1', transform: 'translateY(0) scale(1)' },
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-zinc-950 text-zinc-100 min-h-screen flex items-center justify-center p-4 selection:bg-sky-500/30">
+
+    <main class="w-full max-w-sm bg-zinc-900 border border-zinc-800 rounded-3xl p-7 sm:p-8 shadow-2xl">
+        
+        <header class="text-center mb-7">
+            <h1 class="text-2xl font-bold tracking-tight text-white">Resin Timer</h1>
+            <p class="text-xs text-zinc-400 mt-1">1 Resin = 8 mins • Max 200</p>
+        </header>
+
+        <div>
+            <label for="resinInput" class="sr-only">Current Original Resin (0 to 200)</label>
+            <div class="relative flex items-center">
+                <input 
+                    type="number" 
+                    id="resinInput" 
+                    min="0" 
+                    max="200" 
+                    inputmode="numeric"
+                    placeholder="0"
+                    autofocus
+                    class="w-full bg-zinc-950 border border-zinc-800 focus:border-sky-400 focus:ring-2 focus:ring-sky-400/20 rounded-2xl px-5 py-4 text-3xl font-mono font-bold text-white placeholder-zinc-700 outline-none transition-all pr-24"
+                />
+                <span class="absolute right-5 text-zinc-500 font-mono text-lg pointer-events-none select-none">
+                    / 200
+                </span>
+            </div>
+        </div>
+
+        <div id="timerSection" class="hidden mt-6 pt-6 border-t border-zinc-800/80 text-center">
+            <div id="liveResinBadge" class="text-xs font-medium text-zinc-400 mb-1.5">
+                Current: <span id="liveResinCount" class="text-zinc-200 font-mono font-semibold">0</span> / 200
+            </div>
+
+            <div id="countdownDisplay" class="font-mono text-4xl sm:text-5xl font-bold tracking-tight text-sky-400 my-1">
+                00:00:00
+            </div>
+
+            <p id="fullTimeText" class="text-sm text-zinc-300 mt-2 font-medium">
+                Full at --:--
+            </p>
+        </div>
+
+    </main>
+
+    <script>
+        const MAX_RESIN = 200;
+        const SECONDS_PER_RESIN = 480;
+
+        let targetFullTimestamp = null;
+        let timerInterval = null;
+
+        const resinInput = document.getElementById('resinInput');
+        const timerSection = document.getElementById('timerSection');
+        const liveResinBadge = document.getElementById('liveResinBadge');
+        const liveResinCount = document.getElementById('liveResinCount');
+        const countdownDisplay = document.getElementById('countdownDisplay');
+        const fullTimeText = document.getElementById('fullTimeText');
+
+        function formatHHMMSS(totalSeconds) {
+            const safeSecs = Math.max(0, Math.floor(totalSeconds));
+            const hrs = Math.floor(safeSecs / 3600);
+            const mins = Math.floor((safeSecs % 3600) / 60);
+            const secs = safeSecs % 60;
+            return [hrs, mins, secs].map(n => String(n).padStart(2, '0')).join(':');
+        }
+
+        function formatCompletionLine(targetDate) {
+            const now = new Date();
+            const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+            const tomorrow = new Date(today);
+            tomorrow.setDate(tomorrow.getDate() + 1);
+            const targetDay = new Date(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate());
+
+            const timeStr = targetDate.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+
+            if (targetDay.getTime() === today.getTime()) {
+                return `Full at ${timeStr}`;
+            } else if (targetDay.getTime() === tomorrow.getTime()) {
+                return `Full tomorrow at ${timeStr}`;
+            } else {
+                const dateStr = targetDate.toLocaleDateString([], { month: 'short', day: 'numeric' });
+                return `Full ${dateStr} at ${timeStr}`;
+            }
+        }
+
+        function startTimer(startingResin) {
+            if (timerInterval) clearInterval(timerInterval);
+
+            if (timerSection.classList.contains('hidden')) {
+                timerSection.classList.remove('hidden');
+                timerSection.classList.remove('animate-pop-in');
+                void timerSection.offsetWidth;
+                timerSection.classList.add('animate-pop-in');
+            }
+
+            if (startingResin >= MAX_RESIN) {
+                targetFullTimestamp = null;
+                liveResinBadge.classList.add('hidden');
+                countdownDisplay.textContent = 'Resin is full!';
+                countdownDisplay.className = 'text-2xl sm:text-3xl font-bold text-emerald-400 my-2';
+                fullTimeText.textContent = '200 / 200 Original Resin';
+                return;
+            }
+
+            const missingResin = MAX_RESIN - startingResin;
+            const totalSeconds = missingResin * SECONDS_PER_RESIN;
+            targetFullTimestamp = Date.now() + totalSeconds * 1000;
+
+            liveResinBadge.classList.remove('hidden');
+            countdownDisplay.className = 'font-mono text-4xl sm:text-5xl font-bold tracking-tight text-sky-400 my-1';
+            fullTimeText.textContent = formatCompletionLine(new Date(targetFullTimestamp));
+
+            updateTick();
+            timerInterval = setInterval(updateTick, 1000);
+        }
+
+        function updateTick() {
+            if (!targetFullTimestamp) return;
+
+            const remainingMs = Math.max(0, targetFullTimestamp - Date.now());
+            const remainingSeconds = Math.ceil(remainingMs / 1000);
+
+            if (remainingSeconds <= 0) {
+                clearInterval(timerInterval);
+                targetFullTimestamp = null;
+                liveResinBadge.classList.add('hidden');
+                countdownDisplay.textContent = 'Resin is full!';
+                countdownDisplay.className = 'text-2xl sm:text-3xl font-bold text-emerald-400 my-2';
+                fullTimeText.textContent = '200 / 200 Original Resin';
+                return;
+            }
+
+            const missingExact = remainingSeconds / SECONDS_PER_RESIN;
+            const currentLive = Math.min(MAX_RESIN, Math.floor(MAX_RESIN - missingExact));
+            liveResinCount.textContent = currentLive;
+
+            countdownDisplay.textContent = formatHHMMSS(remainingSeconds);
+        }
+
+        resinInput.addEventListener('input', (e) => {
+            const raw = e.target.value.trim();
+
+            if (raw === '') {
+                if (timerInterval) clearInterval(timerInterval);
+                targetFullTimestamp = null;
+                timerSection.classList.add('hidden');
+                return;
+            }
+
+            let val = parseInt(raw, 10);
+            if (isNaN(val)) return;
+
+            if (val < 0) {
+                val = 0;
+                resinInput.value = 0;
+            } else if (val > MAX_RESIN) {
+                val = MAX_RESIN;
+                resinInput.value = MAX_RESIN;
+            }
+
+            startTimer(val);
+        });
+    </script>
+</body>
+</html>
